@@ -1,0 +1,7 @@
+path: \\?\d:\Users\Daniel\Documents\Core\Git\tridacna-captioning\seg_dataset
+train: images/train
+val: images/val
+test:
+
+names:
+  0: mantle
