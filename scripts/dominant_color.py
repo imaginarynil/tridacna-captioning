@@ -125,6 +125,11 @@ def color_name(rgb, lang="en"):
     return " ".join(words)
 
 
+def bright_mask(image_bgr, min_lightness):
+    lightness = cv2.cvtColor(image_bgr.astype(np.float32) / 255, cv2.COLOR_BGR2Lab)[:, :, 0]
+    return np.where(lightness >= min_lightness, 255, 0).astype(np.uint8)
+
+
 def to_hex(rgb):
     return "#{:02X}{:02X}{:02X}".format(*rgb)
 
@@ -147,6 +152,8 @@ def main():
     parser.add_argument("--conf", type=float, default=0.25, help="model confidence threshold (default: 0.25)")
     parser.add_argument("--save", type=Path, help="save a palette image here (with several images: a folder)")
     parser.add_argument("--lang", choices=sorted(BASE_NAMES), default="en", help="language of color names (default: en)")
+    parser.add_argument("--min-lightness", type=float, default=0,
+                        help="ignore pixels darker than this CIELAB lightness, 0-100, e.g. shadows (default: 0, off)")
     args = parser.parse_args()
 
     model = None
@@ -170,8 +177,18 @@ def main():
                 failed = True
                 continue
 
-        colors = dominant_colors(image, args.k, mask)
         area = f"mantle, {np.count_nonzero(mask) / mask.size:.0%} of image" if mask is not None else "whole image"
+        if args.min_lightness > 0:
+            region = mask if mask is not None else np.full(image.shape[:2], 255, np.uint8)
+            mask = cv2.bitwise_and(region, bright_mask(image, args.min_lightness))
+            if not mask.any():
+                print(f"{path}: every pixel is darker than {args.min_lightness:g}, skipped", file=sys.stderr)
+                failed = True
+                continue
+            dark = 1 - np.count_nonzero(mask) / np.count_nonzero(region)
+            area += f"; {dark:.0%} darker than {args.min_lightness:g} ignored"
+
+        colors = dominant_colors(image, args.k, mask)
         print(f"{path} ({area})")
         totals = {}
         for i, (rgb, fraction) in enumerate(colors, 1):
